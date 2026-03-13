@@ -1,0 +1,36 @@
+/* Containerbreite steuert den Textumbruch der Bubbles */
+.chat-root { -fx-background-color: #ece5dd; }              /* WhatsApp chat bg */
+
+.bubble {
+  -fx-padding: 8 10 8 10;
+  -fx-background-radius: 14;
+  -fx-background-insets: 0;
+  -fx-spacing: 4;
+}
+
+.bubble-in {
+  -fx-background-color: #ffffff;                           /* incoming */
+  -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.05), 4, 0, 0, 1);
+}
+.bubble-out {
+  -fx-background-color: #e1ffc7;                           /* outgoing */
+  -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.05), 4, 0, 0, 1);
+}
+
+.msg-text {
+  -fx-font-size: 13px;
+  -fx-text-fill: #111;
+}
+
+/* Name (Gruppenchat) */
+.msg-sender {
+  -fx-font-weight: bold;
+  -fx-font-size: 12px;
+  -fx-text-fill: #0b8043; /* WhatsApp-like green for names */
+}
+
+/* Timestamp (optional) */
+.msg-meta {
+  -fx-font-size: 10px;
+  -fx-text-fill: #888;
+}

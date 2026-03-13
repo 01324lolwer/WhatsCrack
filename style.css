@@ -1,0 +1,156 @@
+/* ── RESET & BASE ─────────────────────────────────────────────────────── */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', sans-serif; height: 100vh; overflow: hidden; }
+
+/* ── LOGIN PAGE ───────────────────────────────────────────────────────── */
+.login-page {
+  display: flex; align-items: center; justify-content: center;
+  background: #ece5dd;
+}
+.login-card {
+  background: #fff; border-radius: 14px; padding: 32px;
+  width: 360px; box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+  display: flex; flex-direction: column; gap: 14px;
+}
+.logo { font-size: 22px; font-weight: bold; color: #075e54; text-align: center; }
+.tabs { display: flex; gap: 8px; }
+.tab {
+  flex: 1; padding: 8px; border: 1px solid #ddd; border-radius: 8px;
+  background: #f5f5f5; cursor: pointer; font-size: 14px;
+}
+.tab.active { background: #075e54; color: #fff; border-color: #075e54; }
+.form-group { display: flex; flex-direction: column; gap: 4px; }
+.form-group label { font-size: 12px; color: #666; }
+.form-group input, .server-row input {
+  padding: 10px 12px; border: 1px solid #ddd; border-radius: 8px;
+  font-size: 14px; outline: none; width: 100%;
+}
+.form-group input:focus { border-color: #075e54; }
+.server-row { display: flex; gap: 6px; align-items: center; }
+.server-row span { color: #888; }
+.btn-primary {
+  padding: 11px; background: #075e54; color: #fff; border: none;
+  border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; width: 100%;
+}
+.btn-primary:hover { background: #064a42; }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.error { color: #cc3333; font-size: 13px; }
+.hidden { display: none !important; }
+
+/* ── CHAT PAGE ────────────────────────────────────────────────────────── */
+.chat-page { display: flex; flex-direction: column; height: 100vh; background: #ece5dd; }
+.screen { display: flex; flex-direction: column; height: 100vh; }
+
+/* Room screen */
+.room-header {
+  background: #075e54; color: #fff; padding: 14px 16px;
+  display: flex; align-items: center; gap: 12px;
+}
+.logo-small { font-weight: bold; font-size: 16px; }
+.user-label { flex: 1; font-size: 13px; opacity: 0.85; }
+.btn-logout {
+  padding: 6px 12px; background: rgba(255,255,255,0.15); color: #fff;
+  border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; cursor: pointer; font-size: 13px;
+}
+.room-body { padding: 20px; display: flex; flex-direction: column; gap: 12px; flex: 1; overflow-y: auto; }
+.room-body h2 { font-size: 16px; font-weight: bold; color: #111; }
+.room-list { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; }
+.room-item {
+  padding: 12px 14px; background: #fff; border-radius: 10px; cursor: pointer;
+  border: 2px solid transparent; font-size: 14px; transition: 0.15s;
+}
+.room-item:hover { background: #f0faf0; }
+.room-item.selected { border-color: #075e54; background: #e8f5e9; }
+.admin-box {
+  background: #fff; border-radius: 10px; padding: 14px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.admin-box label { font-size: 12px; color: #666; }
+.admin-box input {
+  flex: 1; padding: 9px 12px; border: 1px solid #ddd;
+  border-radius: 8px; font-size: 14px; outline: none;
+}
+.admin-box .btn-primary { width: auto; padding: 9px 16px; }
+
+/* Chat screen */
+.chat-header {
+  background: #075e54; color: #fff; padding: 10px 14px;
+  display: flex; align-items: center; gap: 10px; min-height: 54px;
+}
+.btn-back {
+  background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; padding: 0 4px;
+}
+.room-title { font-weight: bold; font-size: 15px; }
+.header-spacer { flex: 1; }
+.user-chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.chip {
+  background: rgba(255,255,255,0.2); border-radius: 12px;
+  padding: 2px 8px; font-size: 11px;
+}
+
+.chat-box {
+  flex: 1; overflow-y: auto; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+
+/* Reply bar */
+.reply-bar {
+  background: #e8f5e9; border-top: 1px solid #c8e6c9;
+  padding: 6px 12px; display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; color: #075e54;
+}
+.reply-bar button {
+  background: none; border: none; cursor: pointer; color: #888; font-size: 14px;
+}
+
+/* Input bar */
+.input-bar {
+  background: #f0f0f0; border-top: 1px solid #ddd;
+  padding: 8px 12px; display: flex; gap: 8px; align-items: center;
+}
+.img-btn {
+  font-size: 20px; cursor: pointer; padding: 4px; line-height: 1;
+}
+.input-bar input {
+  flex: 1; padding: 10px 14px; border: 1px solid #ddd; border-radius: 22px;
+  font-size: 14px; outline: none; background: #fff;
+}
+.input-bar input:focus { border-color: #075e54; }
+.btn-send {
+  background: #075e54; color: #fff; border: none; border-radius: 50%;
+  width: 40px; height: 40px; font-size: 16px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* Bubbles */
+.bubble-row { display: flex; margin: 2px 0; }
+.bubble-row.in  { justify-content: flex-start; }
+.bubble-row.out { justify-content: flex-end; }
+.bubble {
+  max-width: 65%; padding: 8px 12px; border-radius: 14px;
+  display: flex; flex-direction: column; gap: 4px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+}
+.bubble-in  { background: #fff; border-bottom-left-radius: 4px; }
+.bubble-out { background: #e1ffc7; border-bottom-right-radius: 4px; }
+.bubble-sender { font-size: 12px; font-weight: bold; color: #075e54; }
+.bubble-quote {
+  background: rgba(0,0,0,0.06); border-left: 3px solid #075e54;
+  border-radius: 6px; padding: 4px 8px; font-size: 12px; color: #555;
+}
+.bubble-quote strong { color: #075e54; }
+.bubble-inner { display: flex; flex-direction: column; gap: 2px; }
+.bubble-text { font-size: 14px; color: #111; white-space: pre-wrap; word-break: break-word; }
+.bubble-img { max-width: 280px; border-radius: 8px; cursor: pointer; display: block; }
+.bubble-filename { font-size: 11px; color: #888; }
+.bubble-meta { font-size: 10px; color: #888; text-align: right; margin-top: 2px; }
+
+/* Context menu */
+.ctx-menu {
+  position: fixed; background: #fff; border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.15); overflow: hidden; z-index: 999; min-width: 140px;
+}
+.ctx-menu div {
+  padding: 10px 16px; cursor: pointer; font-size: 14px;
+}
+.ctx-menu div:hover { background: #f5f5f5; }

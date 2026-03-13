@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WhatsCrack – Chat</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="chat-page">
+
+<!-- ROOM SCREEN -->
+<div id="roomScreen" class="screen">
+  <div class="room-header">
+    <span class="logo-small">💬 WhatsCrack</span>
+    <span id="lblUser" class="user-label"></span>
+    <button class="btn-logout" onclick="logout()">Abmelden</button>
+  </div>
+
+  <div class="room-body">
+    <h2>Raum wählen</h2>
+    <div id="roomList" class="room-list"></div>
+    <button class="btn-primary" onclick="joinSelected()">Beitreten</button>
+
+    <div id="adminBox" class="admin-box hidden">
+      <label>Neuen Raum erstellen</label>
+      <div class="server-row">
+        <input id="newRoomName" placeholder="Raumname …">
+        <button class="btn-primary" onclick="createRoom()">Erstellen</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CHAT SCREEN -->
+<div id="chatScreen" class="screen hidden">
+  <div class="chat-header">
+    <button class="btn-back" onclick="leaveRoom()">←</button>
+    <span id="lblRoom" class="room-title"></span>
+    <div class="header-spacer"></div>
+    <div id="userList" class="user-chips"></div>
+  </div>
+
+  <div id="chatBox" class="chat-box"></div>
+
+  <!-- Reply bar -->
+  <div id="replyBar" class="reply-bar hidden">
+    <span id="replyPreview"></span>
+    <button onclick="clearReply()">✕</button>
+  </div>
+
+  <div class="input-bar">
+    <label class="img-btn" title="Bild senden">
+      📎
+      <input type="file" id="imgInput" accept="image/*" style="display:none" onchange="sendImage()">
+    </label>
+    <input id="msgInput" placeholder="Nachricht eingeben …" onkeydown="if(event.key==='Enter')sendText()">
+    <button class="btn-send" onclick="sendText()">➤</button>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+  // ── STATE ────────────────────────────────────────────────────────────────
+  let ws, currentUser, currentRole, currentRoom = null;
+  let replyToSender = null, replyToBody = null;
+  let loadingHistory = false;
+  let selectedRoomId = null;
+  const B64_CHUNK = 200000;
+
+  // ── INIT ─────────────────────────────────────────────────────────────────
+  window.onload = () => {
+    const host = sessionStorage.getItem('ws_host');
+    const port = sessionStorage.getItem('ws_port');
+    currentUser = sessionStorage.getItem('ws_user');
+    currentRole = sessionStorage.getItem('ws_role');
+
+    if (!host || !currentUser) { window.location.href = 'index.html'; return; }
+
+    document.getElementById('lblUser').textContent =
+      'Angemeldet als: ' + currentUser + (currentRole === 'ADMIN' ? ' [Admin]' : '');
+
+    if (currentRole === 'ADMIN')
+      document.getElementById('adminBox').classList.remove('hidden');
+
+    ws = new WebSocket(`ws://${host}:${port}`);
+    ws.onmessage = e => handleLine(e.data);
+    ws.onclose   = () => { alert('Verbindung getrennt.'); window.location.href = 'index.html'; };
+    ws.onerror   = () => { alert('Verbindungsfehler.'); window.location.href = 'index.html'; };
+    ws.onopen    = () => {}; // server sends ::HELLO:: first, we skip auth (re-login)
+
+    // Re-authenticate
+    ws.onmessage = e => {
+      if (e.data === '::HELLO::') {
+        const pass = sessionStorage.getItem('ws_pass') || '';
+        // We need to re-login — redirect to login page if no pass stored
+        window.location.href = 'index.html';
+      }
+    };
+  };
+
+  // Better: open fresh connection and re-auth
+  window.onload = () => {
+    const host = sessionStorage.getItem('ws_host');
+    const port = sessionStorage.getItem('ws_port');
+    const pass = sessionStorage.getItem('ws_pass');
+    currentUser = sessionStorage.getItem('ws_user');
+    currentRole = sessionStorage.getItem('ws_role');
+
+    if (!host || !currentUser || !pass) { window.location.href = 'index.html'; return; }
+
+    document.getElementById('lblUser').textContent =
+      'Angemeldet als: ' + currentUser + (currentRole === 'ADMIN' ? ' [Admin]' : '');
+
+    if (currentRole === 'ADMIN')
+      document.getElementById('adminBox').classList.remove('hidden');
+
+    ws = new WebSocket(`ws://${host}:${port}`);
+    let authed = false;
+    ws.onmessage = e => {
+      if (!authed) {
+        if (e.data === '::HELLO::') {
+          ws.send('::LOGIN::' + currentUser + '::' + pass);
+        } else if (e.data.startsWith('::AUTH_OK::')) {
+          authed = true;
+          ws.onmessage = e2 => handleLine(e2.data);
+        } else if (e.data.startsWith('::AUTH_ERR::')) {
+          sessionStorage.clear();
+          window.location.href = 'index.html';
+        }
+        return;
+      }
+      handleLine(e.data);
+    };
+    ws.onclose = () => { alert('Verbindung getrennt.'); window.location.href = 'index.html'; };
+    ws.onerror = () => { window.location.href = 'index.html'; };
+  };
+
+  // ── MESSAGE HANDLER ───────────────────────────────────────────────────────
+  function handleLine(line) {
+    if (!line) return;
+
+    if (line.startsWith('::ROOMLIST::')) {
+      parseRoomList(line.substring('::ROOMLIST::'.length));
+      return;
+    }
+    if (line.startsWith('::ROOM_OK::')) {
+      const p = line.substring('::ROOM_OK::'.length).split('::', 2);
+      currentRoom = { id: parseInt(p[0]), name: p[1] || 'Raum' };
+      document.getElementById('lblRoom').textContent = currentRoom.name;
+      document.getElementById('chatBox').innerHTML = '';
+      showScreen('chat');
+      return;
+    }
+    if (line.startsWith('::ROOM_ERR::')) { alert(line.substring('::ROOM_ERR::'.length)); return; }
+    if (line.startsWith('::USERS::')) {
+      renderUsers(line.substring('::USERS::'.length).split(',').filter(Boolean));
+      return;
+    }
+    if (line === '::HBEGIN::') { loadingHistory = true; return; }
+    if (line === '::HEND::')   { loadingHistory = false; scrollBottom(); return; }
+
+    if (line.startsWith('::IMAGE::')) {
+      const p = line.substring('::IMAGE::'.length).split('::', 3);
+      if (p.length === 3) {
+        const sender = p[0].trim(), filenameField = p[1].trim(), b64 = p[2];
+        const outgoing = sender === currentUser;
+        if (!loadingHistory && outgoing) return;
+        if (filenameField.includes('||REPLY||')) {
+          const fp = filenameField.split('||REPLY||', 2);
+          const rp = fp[1].split('||§||', 2);
+          addImageBubble(sender, fp[0], b64, outgoing, rp[0], rp[1] || '');
+        } else {
+          addImageBubble(sender, filenameField, b64, outgoing, null, null);
+        }
+      }
+      return;
+    }
+
+    if (line.startsWith('::')) return;
+
+    const sep = line.indexOf(': ');
+    if (sep > 0) {
+      const sender = line.substring(0, sep);
+      const body   = line.substring(sep + 2);
+      const outgoing = sender === currentUser;
+      if (!loadingHistory && outgoing) return;
+
+      if (body.startsWith('::REPLY::')) {
+        const rp = body.substring('::REPLY::'.length).split('::§::', 3);
+        if (rp.length === 3) { addTextBubble(sender, rp[2], outgoing, rp[0], rp[1]); return; }
+      }
+      addTextBubble(sender, body, outgoing, null, null);
+    }
+  }
+
+  // ── ROOM ──────────────────────────────────────────────────────────────────
+  function parseRoomList(payload) {
+    selectedRoomId = null;
+    const list = document.getElementById('roomList');
+    list.innerHTML = '';
+    if (!payload) return;
+    payload.split(',').forEach(entry => {
+      const p = entry.split(':', 2);
+      if (p.length === 2) {
+        const id = parseInt(p[0]), name = p[1];
+        const div = document.createElement('div');
+        div.className = 'room-item';
+        div.textContent = name;
+        div.dataset.id = id;
+        div.onclick = () => {
+          document.querySelectorAll('.room-item').forEach(r => r.classList.remove('selected'));
+          div.classList.add('selected');
+          selectedRoomId = id;
+        };
+        div.ondblclick = () => { selectedRoomId = id; joinSelected(); };
+        list.appendChild(div);
+      }
+    });
+  }
+
+  function joinSelected() {
+    if (!selectedRoomId) { alert('Bitte einen Raum auswählen.'); return; }
+    ws.send('::JOIN::' + selectedRoomId);
+  }
+
+  function createRoom() {
+    const name = document.getElementById('newRoomName').value.trim();
+    if (!name) return;
+    ws.send('::ADDROOM::' + name);
+    document.getElementById('newRoomName').value = '';
+  }
+
+  function leaveRoom() {
+    clearReply();
+    currentRoom = null;
+    ws.send('::LEAVE::');
+    showScreen('room');
+  }
+
+  function logout() {
+    if (ws) ws.close();
+    sessionStorage.clear();
+    window.location.href = 'index.html';
+  }
+
+  // ── CHAT ──────────────────────────────────────────────────────────────────
+  function sendText() {
+    const input = document.getElementById('msgInput');
+    const text = input.value.trim();
+    if (!text || !ws) return;
+
+    if (replyToSender) {
+      const msg = '::REPLY::' + replyToSender + '::§::' + replyToBody + '::§::' + text;
+      ws.send(msg);
+      addTextBubble(currentUser, text, true, replyToSender, replyToBody);
+      clearReply();
+    } else {
+      ws.send(text);
+      addTextBubble(currentUser, text, true, null, null);
+    }
+    input.value = '';
+  }
+
+  function sendImage() {
+    const file = document.getElementById('imgInput').files[0];
+    if (!file || !ws) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const b64 = reader.result.split(',')[1];
+      const id  = crypto.randomUUID();
+      let replyTag = '';
+      let rSender = replyToSender;
+      let rBody   = replyToBody;
+      if (rSender) replyTag = '||REPLY||' + rSender + '||§||' + rBody;
+
+      ws.send('::IBEGIN::' + file.name + replyTag + '::' + b64.length + '::' + id);
+      for (let i = 0, seq = 0; i < b64.length; i += B64_CHUNK, seq++) {
+        ws.send('::ICHUNK::' + id + '::' + seq + '::' + b64.substring(i, i + B64_CHUNK));
+      }
+      ws.send('::IEND::' + id);
+
+      if (rSender) {
+        addImageBubble(currentUser, file.name, b64, true, rSender, rBody);
+        clearReply();
+      } else {
+        addImageBubble(currentUser, file.name, b64, true, null, null);
+      }
+    };
+    reader.readAsDataURL(file);
+    document.getElementById('imgInput').value = '';
+  }
+
+  // ── BUBBLES ───────────────────────────────────────────────────────────────
+  function addTextBubble(sender, body, outgoing, replySender, replyBody) {
+    const bubble = makeBubble(sender, outgoing, replySender, replyBody);
+    const p = document.createElement('p');
+    p.className = 'bubble-text';
+    p.textContent = body;
+    bubble.querySelector('.bubble-inner').appendChild(p);
+    appendMeta(bubble, outgoing);
+    addReplyMenu(bubble, sender, body, false);
+    appendBubble(bubble);
+  }
+
+  function addImageBubble(sender, filename, b64, outgoing, replySender, replyBody) {
+    const bubble = makeBubble(sender, outgoing, replySender, replyBody);
+    const img = document.createElement('img');
+    // Detect mime type from base64 header or default to png
+    const mime = b64.startsWith('/9j/') ? 'image/jpeg'
+               : b64.startsWith('iVBOR') ? 'image/png'
+               : b64.startsWith('R0lGO') ? 'image/gif'
+               : b64.startsWith('UklGR') ? 'image/webp'
+               : 'image/png';
+    img.src = `data:${mime};base64,` + b64;
+    img.className = 'bubble-img';
+    // Click = download with correct filename
+    img.onclick = () => {
+      const a = document.createElement('a');
+      a.href = img.src;
+      a.download = filename || 'bild.png';
+      a.click();
+    };
+    bubble.querySelector('.bubble-inner').appendChild(img);
+    const fn = document.createElement('span');
+    fn.className = 'bubble-filename';
+    fn.textContent = filename;
+    bubble.querySelector('.bubble-inner').appendChild(fn);
+    appendMeta(bubble, outgoing);
+    addReplyMenu(bubble, sender, '📷 ' + filename, true);
+    appendBubble(bubble);
+  }
+
+  function makeBubble(sender, outgoing, replySender, replyBody) {
+    const row = document.createElement('div');
+    row.className = 'bubble-row ' + (outgoing ? 'out' : 'in');
+
+    const box = document.createElement('div');
+    box.className = 'bubble ' + (outgoing ? 'bubble-out' : 'bubble-in');
+
+    if (!outgoing) {
+      const name = document.createElement('span');
+      name.className = 'bubble-sender';
+      name.textContent = sender;
+      box.appendChild(name);
+    }
+
+    if (replySender) {
+      const quote = document.createElement('div');
+      quote.className = 'bubble-quote';
+      quote.innerHTML = `<strong>${replySender}</strong><br>${replyBody || ''}`;
+      box.appendChild(quote);
+    }
+
+    const inner = document.createElement('div');
+    inner.className = 'bubble-inner';
+    box.appendChild(inner);
+    row.appendChild(box);
+    return row;
+  }
+
+  function appendMeta(row, outgoing) {
+    const box = row.querySelector('.bubble');
+    const meta = document.createElement('span');
+    meta.className = 'bubble-meta';
+    const now = new Date();
+    meta.textContent = now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0');
+    box.appendChild(meta);
+  }
+
+  function addReplyMenu(row, sender, body, isImage) {
+    const box = row.querySelector('.bubble');
+    box.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      document.querySelectorAll('.ctx-menu').forEach(m => m.remove());
+      const menu = document.createElement('div');
+      menu.className = 'ctx-menu';
+      menu.style.left = e.pageX + 'px';
+      menu.style.top  = e.pageY + 'px';
+
+      const reply = document.createElement('div');
+      reply.textContent = '↩ Antworten';
+      reply.onclick = () => { setReply(sender, body); menu.remove(); };
+      menu.appendChild(reply);
+
+      if (isImage) {
+        const copyImg = document.createElement('div');
+        copyImg.textContent = 'Bild kopieren';
+        copyImg.onclick = () => {
+          // Find the img element inside the bubble
+          const imgEl = row.querySelector('img');
+          if (imgEl) {
+            fetch(imgEl.src).then(r => r.blob()).then(blob => {
+              navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+            });
+          }
+          menu.remove();
+        };
+        menu.appendChild(copyImg);
+        const dl = document.createElement('div');
+        dl.textContent = 'Bild speichern';
+        dl.onclick = () => {
+          const imgEl = row.querySelector('img');
+          if (imgEl) { const a = document.createElement('a'); a.href = imgEl.src; a.download = body.replace('📷 ', '') || 'bild.png'; a.click(); }
+          menu.remove();
+        };
+        menu.appendChild(dl);
+      } else {
+        const copy = document.createElement('div');
+        copy.textContent = 'Kopieren';
+        copy.onclick = () => { navigator.clipboard.writeText(body); menu.remove(); };
+        menu.appendChild(copy);
+      }
+
+      document.body.appendChild(menu);
+      document.addEventListener('click', () => menu.remove(), { once: true });
+    });
+  }
+
+  function appendBubble(row) {
+    const box = document.getElementById('chatBox');
+    box.appendChild(row);
+    if (!loadingHistory) scrollBottom();
+  }
+
+  function scrollBottom() {
+    const box = document.getElementById('chatBox');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  // ── REPLY ─────────────────────────────────────────────────────────────────
+  function setReply(sender, body) {
+    replyToSender = sender;
+    replyToBody   = body;
+    const bar = document.getElementById('replyBar');
+    document.getElementById('replyPreview').textContent = '↩ ' + sender + ': ' + body.substring(0, 60);
+    bar.classList.remove('hidden');
+    document.getElementById('msgInput').focus();
+  }
+
+  function clearReply() {
+    replyToSender = null; replyToBody = null;
+    document.getElementById('replyBar').classList.add('hidden');
+  }
+
+  // ── USERS ─────────────────────────────────────────────────────────────────
+  function renderUsers(names) {
+    const el = document.getElementById('userList');
+    el.innerHTML = names.map(n => `<span class="chip">${n}</span>`).join('');
+  }
+
+  // ── SCREEN SWITCH ─────────────────────────────────────────────────────────
+  function showScreen(name) {
+    document.getElementById('roomScreen').classList.toggle('hidden', name !== 'room');
+    document.getElementById('chatScreen').classList.toggle('hidden', name !== 'chat');
+  }
+</script>
+</body>
+</html>

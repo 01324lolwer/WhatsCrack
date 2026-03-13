@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WhatsCrack – Login</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="login-page">
+
+<div class="login-card">
+  <div class="logo">💬 WhatsCrack</div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="setMode('login')">Anmelden</button>
+    <button class="tab" onclick="setMode('register')">Registrieren</button>
+  </div>
+
+  <div class="form-group">
+    <label>Server</label>
+    <div class="server-row">
+      <input id="host" value="localhost" placeholder="Host">
+      <span>:</span>
+      <input id="port" value="60001" placeholder="Port" style="width:80px">
+    </div>
+  </div>
+
+  <div class="form-group">
+    <label>Benutzername</label>
+    <input id="username" placeholder="Benutzername" autocomplete="username">
+  </div>
+
+  <div class="form-group">
+    <label>Passwort</label>
+    <input id="password" type="password" placeholder="Passwort" autocomplete="current-password">
+  </div>
+
+  <div id="error" class="error hidden"></div>
+
+  <button id="submitBtn" class="btn-primary" onclick="submitLogin()">Anmelden</button>
+</div>
+
+<script src="app.js"></script>
+<script>
+  let mode = 'login';
+
+  function setMode(m) {
+    mode = m;
+    document.querySelectorAll('.tab').forEach((t,i) => {
+      t.classList.toggle('active', (i===0 && m==='login') || (i===1 && m==='register'));
+    });
+    document.getElementById('submitBtn').textContent = m === 'login' ? 'Anmelden' : 'Registrieren';
+  }
+
+  function submitLogin() {
+    const host = document.getElementById('host').value.trim();
+    const port = document.getElementById('port').value.trim();
+    const user = document.getElementById('username').value.trim();
+    const pass = document.getElementById('password').value;
+    if (!host || !port || !user || !pass) return showError('Bitte alle Felder ausfüllen.');
+
+    showError('');
+    document.getElementById('submitBtn').disabled = true;
+
+    const ws = new WebSocket(`ws://${host}:${port}`);
+    window._loginWs = ws;
+
+    ws.onmessage = (e) => {
+      const msg = e.data;
+      if (msg === '::HELLO::') {
+        ws.send((mode === 'register' ? '::REGISTER::' : '::LOGIN::') + user + '::' + pass);
+      } else if (msg.startsWith('::AUTH_OK::')) {
+        const parts = msg.substring('::AUTH_OK::'.length).split('::');
+        sessionStorage.setItem('ws_host', host);
+        sessionStorage.setItem('ws_port', port);
+        sessionStorage.setItem('ws_user', parts[0]);
+        sessionStorage.setItem('ws_role', parts[1] || 'USER');
+        sessionStorage.setItem('ws_pass', pass);
+        ws.close();
+        window.location.href = 'chat.html';
+      } else if (msg.startsWith('::AUTH_ERR::')) {
+        showError(msg.substring('::AUTH_ERR::'.length));
+        document.getElementById('submitBtn').disabled = false;
+        ws.close();
+      }
+    };
+    ws.onerror = () => {
+      showError('Verbindung fehlgeschlagen.');
+      document.getElementById('submitBtn').disabled = false;
+    };
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('error');
+    el.textContent = msg;
+    el.classList.toggle('hidden', !msg);
+  }
+
+  document.getElementById('password').addEventListener('keydown', e => {
+    if (e.key === 'Enter') submitLogin();
+  });
+</script>
+</body>
+</html>
